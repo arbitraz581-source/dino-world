@@ -1,0 +1,192 @@
+package com.dinoworld.client.model;
+
+import com.dinoworld.DinoWorld;
+import com.dinoworld.entity.VelociraptorEntity;
+import net.minecraft.client.model.HierarchicalModel;
+import net.minecraft.client.model.geom.ModelLayerLocation;
+import net.minecraft.client.model.geom.ModelPart;
+import net.minecraft.client.model.geom.PartPose;
+import net.minecraft.client.model.geom.builders.CubeDeformation;
+import net.minecraft.client.model.geom.builders.CubeListBuilder;
+import net.minecraft.client.model.geom.builders.LayerDefinition;
+import net.minecraft.client.model.geom.builders.MeshDefinition;
+import net.minecraft.client.model.geom.builders.PartDefinition;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Mth;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.api.distmarker.OnlyIn;
+
+/**
+ * Generated geometry (tools/raptor_gen.py) + procedural animation.
+ * setupAnim mirrors pose() in raptor_gen.py - keep in sync.
+ */
+@OnlyIn(Dist.CLIENT)
+public class VelociraptorModel<T extends VelociraptorEntity> extends HierarchicalModel<T> {
+    public static final ModelLayerLocation LAYER =
+            new ModelLayerLocation(new ResourceLocation(DinoWorld.MODID, "velociraptor"), "main");
+
+    private static final float DEG = Mth.DEG_TO_RAD;
+    // Net (world) leg angles: thigh, shin, metatarsus, foot
+    private static final float[] LEG_REST = {%%LEG_REST%%};
+    private static final float[] LEG_STALK = {%%LEG_STALK%%};
+    private static final float[] LEG_SIT = {%%LEG_SIT%%};
+    private static final float[] LEG_SLEEP = {%%LEG_SLEEP%%};
+    private static final float STALK_DROP = %%STALK_DROP%%F;
+    private static final float SIT_DROP = %%SIT_DROP%%F;
+    private static final float SLEEP_DROP = %%SLEEP_DROP%%F;
+
+    private final ModelPart root;
+%%FIELDS%%
+    private final ModelPart[] tails;
+    private final ModelPart[] fingersR;
+    private final ModelPart[] fingersL;
+    private final ModelPart[] fclawsR;
+    private final ModelPart[] fclawsL;
+
+    public VelociraptorModel(ModelPart root) {
+        this.root = root;
+%%ASSIGN%%
+        this.tails = new ModelPart[]{this.tail1, this.tail2, this.tail3, this.tail4, this.tail5};
+        this.fingersR = new ModelPart[]{this.fingerR0, this.fingerR1, this.fingerR2};
+        this.fingersL = new ModelPart[]{this.fingerL0, this.fingerL1, this.fingerL2};
+        this.fclawsR = new ModelPart[]{this.fclawR0, this.fclawR1, this.fclawR2};
+        this.fclawsL = new ModelPart[]{this.fclawL0, this.fclawL1, this.fclawL2};
+    }
+
+    public static LayerDefinition createBodyLayer() {
+        MeshDefinition mesh = new MeshDefinition();
+        PartDefinition root = mesh.getRoot();
+%%LAYER%%
+        return LayerDefinition.create(mesh, 128, 128);
+    }
+
+    @Override
+    public ModelPart root() {
+        return this.root;
+    }
+
+    @Override
+    public void setupAnim(T e, float limbSwing, float limbSwingAmount, float age, float netHeadYaw, float headPitch) {
+        this.root.getAllParts().forEach(ModelPart::resetPose);
+        float pt = Mth.clamp(age - e.tickCount, 0.0F, 1.0F);
+
+        float p = e.getGaitPhase(pt);
+        float sleep = e.getSleepAmount(pt);
+        float sit = e.getSitAmount(pt) * (1.0F - sleep);
+        float rest = Math.max(sit, sleep);
+        float runRaw = e.getRunAmount(pt);
+        float walk = e.getWalkAmount(pt) * (1.0F - rest);
+        float run = runRaw * walk;
+        float stalk = e.getStalkAmount(pt) * (1.0F - rest);
+        float eat = e.getEatAmount(pt) * (1.0F - sleep);
+        float atk = e.getAttackProgress(pt);
+        float pounce = e.getPounceAmount(pt);
+        float s = Mth.sin(p);
+        float c = Mth.cos(p);
+        float c2 = Mth.cos(2.0F * p);
+
+        // ---- body
+        float bob = walk * Mth.lerp(runRaw, 0.45F, 1.1F);
+        float by = -c2 * bob + run + stalk * STALK_DROP + sit * SIT_DROP + sleep * SLEEP_DROP
+                + Mth.sin(age * 0.08F) * 0.15F * (1.0F - sleep) + Mth.sin(age * 0.05F) * 0.25F * sleep;
+        float bp = 0.08F * run - 0.12F * sit + 0.12F * eat - 0.12F * pounce + 0.04F * stalk;
+        this.body.y += by;
+        this.body.xRot += bp;
+        this.body.zRot += s * 0.045F * walk + 0.05F * sleep;
+        this.body.yRot += s * 0.06F * walk * (1.0F - 0.5F * runRaw);
+
+        // ---- legs
+        float legAmp = walk * Mth.lerp(runRaw, 0.42F, 0.85F) * (1.0F - 0.45F * stalk);
+        float kneeAmp = walk * Mth.lerp(runRaw, 0.55F, 1.05F);
+        animateLeg(this.thighR, this.shinR, this.metaR, this.footR, this.sickleR, this.toeInR, this.toeOutR, s, c, legAmp, kneeAmp, walk, stalk, sit, sleep, pounce, bp);
+        animateLeg(this.thighL, this.shinL, this.metaL, this.footL, this.sickleL, this.toeInL, this.toeOutL, -s, -c, legAmp, kneeAmp, walk, stalk, sit, sleep, pounce, bp);
+
+        // ---- tail
+        for (int i = 0; i < 5; i++) {
+            ModelPart t = this.tails[i];
+            t.yRot += Mth.sin(p - (i + 1) * 0.7F) * 0.09F * walk * (1.0F - 0.5F * runRaw)
+                    + Mth.sin(age * 0.07F - i * 0.55F) * 0.05F * (1.0F - sleep) - 0.34F * sleep;
+            t.xRot += Mth.cos(2.0F * p - i * 0.8F) * 0.025F * walk;
+        }
+        this.tail1.xRot += -0.6F * sit - 0.45F * sleep - 0.1F * stalk + 0.12F * pounce + 0.03F * run;
+        this.tail2.xRot += 0.42F * sit + 0.35F * sleep + 0.04F * stalk;
+        this.tail3.xRot += 0.16F * sit + 0.05F * sleep;
+        this.tail4.xRot += 0.04F * sit;
+        this.tail4.yRot += Mth.sin(age * 0.45F) * 0.12F * stalk;
+        this.tail5.yRot += Mth.sin(age * 0.45F - 0.6F) * 0.25F * stalk;
+
+        // ---- neck, head, jaw
+        float lw = (1.0F - sleep) * (1.0F - 0.7F * eat);
+        float yaw = Mth.clamp(netHeadYaw, -75.0F, 75.0F) * DEG;
+        float pit = Mth.clamp(headPitch, -45.0F, 45.0F) * DEG;
+        float k = atk > 0.0F ? Mth.sin((1.0F - atk) * Mth.PI) : 0.0F;
+        this.neck1.xRot += 0.3F * run + 0.55F * stalk - 0.12F * sit + 0.6F * sleep + 0.6F * eat + 0.25F * pounce + 0.35F * k + pit * 0.3F * lw;
+        this.neck1.yRot += 0.4F * sleep + yaw * 0.3F * lw;
+        this.neck1.z += -1.5F * k;
+        this.neck2.xRot += 0.05F * stalk + 0.25F * sleep + 0.25F * eat + Mth.sin(age * 0.08F) * 0.02F;
+        this.neck2.yRot += 0.35F * sleep + yaw * 0.3F * lw;
+        this.head.xRot += -0.25F * run + 0.04F * c2 * walk - 0.5F * stalk + 0.1F * sit - 0.45F * sleep
+                + (0.25F + 0.12F * Mth.sin(age * 0.8F)) * eat - 0.25F * pounce - 0.15F * k + pit * 0.45F * lw;
+        this.head.yRot += 0.2F * sleep + yaw * 0.4F * lw;
+        this.head.zRot += -0.2F * sleep + Mth.sin(age * 0.4F) * 0.1F * eat;
+        this.jaw.xRot += 0.08F * stalk + (0.25F + 0.25F * Mth.sin(age * 0.8F + 1.0F)) * eat + 0.5F * pounce + 0.8F * k;
+
+        // ---- arms
+        animateArm(this.armR, this.forearmR, this.handR, this.fingersR, this.fclawsR, s, 0.35F, walk, run, stalk, sit, sleep, pounce, k, rest);
+        animateArm(this.armL, this.forearmL, this.handL, this.fingersL, this.fclawsL, -s, -0.35F, walk, run, stalk, sit, sleep, pounce, k, rest);
+
+        // ---- eyes / baby proportions
+        boolean closed = e.isBlinking() || sleep > 0.5F;
+        this.eyelidR.visible = closed;
+        this.eyelidL.visible = closed;
+        float hs = this.young ? 1.35F : 1.0F;
+        this.head.xScale = hs;
+        this.head.yScale = hs;
+        this.head.zScale = hs;
+    }
+
+    private static void animateLeg(ModelPart thigh, ModelPart shin, ModelPart meta, ModelPart foot, ModelPart sickle,
+                                   ModelPart toeIn, ModelPart toeOut,
+                                   float ss, float cc, float legAmp, float kneeAmp, float walk, float stalk,
+                                   float sit, float sleep, float pounce, float bp) {
+        float n0 = blend(0, stalk, sit, sleep);
+        float n1 = blend(1, stalk, sit, sleep);
+        float n2 = blend(2, stalk, sit, sleep);
+        float n3 = blend(3, stalk, sit, sleep);
+        float swing = Math.max(0.0F, cc);
+        n0 += -ss * legAmp - pounce;
+        n1 += -ss * legAmp * 0.55F + swing * kneeAmp - pounce * 0.6F;
+        n2 += -ss * legAmp * 0.7F - swing * kneeAmp * 0.45F - pounce * 0.5F;
+        n3 += swing * 0.35F * walk - pounce * 0.4F;
+        thigh.xRot += n0 - LEG_REST[0] - bp;
+        shin.xRot += (n1 - n0) - (LEG_REST[1] - LEG_REST[0]);
+        meta.xRot += (n2 - n1) - (LEG_REST[2] - LEG_REST[1]);
+        foot.xRot += (n3 - n2) - (LEG_REST[3] - LEG_REST[2]);
+        sickle.xRot += -0.6F * pounce - 0.3F * stalk;
+        float toe = swing * 0.5F * walk - 0.35F * pounce;
+        toeIn.xRot += toe;
+        toeOut.xRot += toe;
+    }
+
+    private static float blend(int i, float stalk, float sit, float sleep) {
+        return LEG_REST[i] + (LEG_STALK[i] - LEG_REST[i]) * stalk + (LEG_SIT[i] - LEG_REST[i]) * sit
+                + (LEG_SLEEP[i] - LEG_REST[i]) * sleep;
+    }
+
+    private static void animateArm(ModelPart arm, ModelPart forearm, ModelPart hand, ModelPart[] fingers, ModelPart[] claws,
+                                   float ss, float outward, float walk, float run, float stalk, float sit, float sleep,
+                                   float pounce, float k, float rest) {
+        arm.xRot += ss * 0.12F * walk - 0.35F * stalk - 0.1F * sit + 0.9F * sleep - 1.3F * pounce - 1.0F * k;
+        arm.zRot += outward * pounce;
+        forearm.xRot += -0.25F * run - 0.4F * sleep + 0.2F * stalk + 0.9F * pounce + 0.6F * k;
+        hand.xRot += -0.2F * pounce;
+        float grab = pounce + k;
+        // outward > 0 for the right side (sg = -1)
+        float sideSign = outward > 0.0F ? 1.0F : -1.0F;
+        for (int i = 0; i < 3; i++) {
+            fingers[i].xRot += -0.45F * grab + 0.35F * rest;
+            fingers[i].zRot += sideSign * (i - 1) * 0.3F * grab;
+            claws[i].xRot += 0.3F * grab;
+        }
+    }
+}

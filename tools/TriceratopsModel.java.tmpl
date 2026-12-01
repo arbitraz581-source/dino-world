@@ -1,0 +1,156 @@
+package com.dinoworld.client.model;
+
+import com.dinoworld.DinoWorld;
+import com.dinoworld.entity.TriceratopsEntity;
+import net.minecraft.client.model.HierarchicalModel;
+import net.minecraft.client.model.geom.ModelLayerLocation;
+import net.minecraft.client.model.geom.ModelPart;
+import net.minecraft.client.model.geom.PartPose;
+import net.minecraft.client.model.geom.builders.CubeDeformation;
+import net.minecraft.client.model.geom.builders.CubeListBuilder;
+import net.minecraft.client.model.geom.builders.LayerDefinition;
+import net.minecraft.client.model.geom.builders.MeshDefinition;
+import net.minecraft.client.model.geom.builders.PartDefinition;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Mth;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.api.distmarker.OnlyIn;
+
+/**
+ * Generated geometry (tools/trike_gen.py) + procedural animation.
+ * setupAnim mirrors pose() in trike_gen.py - keep in sync.
+ */
+@OnlyIn(Dist.CLIENT)
+public class TriceratopsModel<T extends TriceratopsEntity> extends HierarchicalModel<T> {
+    public static final ModelLayerLocation LAYER =
+            new ModelLayerLocation(new ResourceLocation(DinoWorld.MODID, "triceratops"), "main");
+
+    private static final float DEG = Mth.DEG_TO_RAD;
+    private static final float PI = Mth.PI;
+    // Net (world) leg angles: upper, lower, foot
+    private static final float[] HIND_REST = {%%HIND_REST%%};
+    private static final float[] HIND_LIE = {%%HIND_LIE%%};
+    private static final float[] FRONT_REST = {%%FRONT_REST%%};
+    private static final float[] FRONT_LIE = {%%FRONT_LIE%%};
+    private static final float LIE_DROP = %%LIE_DROP%%F;
+    private static final float FRONT_LIE_DROP = %%FRONT_LIE_DROP%%F;
+    private static final float LIE_PITCH = (float) Math.atan2(FRONT_LIE_DROP - LIE_DROP, 26.0D);
+
+    private final ModelPart root;
+%%FIELDS%%
+    private final ModelPart[] tails;
+    private final ModelPart[] babyShrink;
+
+    public TriceratopsModel(ModelPart root) {
+        this.root = root;
+%%ASSIGN%%
+        this.tails = new ModelPart[]{this.tail1, this.tail2, this.tail3, this.tail4};
+        this.babyShrink = new ModelPart[]{this.frill, this.browHornR, this.browHornL, this.noseHorn};
+    }
+
+    public static LayerDefinition createBodyLayer() {
+        MeshDefinition mesh = new MeshDefinition();
+        PartDefinition root = mesh.getRoot();
+%%LAYER%%
+        return LayerDefinition.create(mesh, 256, 256);
+    }
+
+    @Override
+    public ModelPart root() {
+        return this.root;
+    }
+
+    @Override
+    public void setupAnim(T e, float limbSwing, float limbSwingAmount, float age, float netHeadYaw, float headPitch) {
+        this.root.getAllParts().forEach(ModelPart::resetPose);
+        float pt = Mth.clamp(age - e.tickCount, 0.0F, 1.0F);
+
+        float p = e.getGaitPhase(pt);
+        float sleep = e.getSleepAmount(pt);
+        float sitRaw = e.getSitAmount(pt);
+        float lie = Math.max(sitRaw, sleep);
+        float walk = e.getWalkAmount(pt) * (1.0F - lie);
+        float runRaw = e.getRunAmount(pt);
+        float run = runRaw * walk;
+        float eat = e.getEatAmount(pt) * (1.0F - sleep);
+        float charge = e.getChargeAmount(pt) * (1.0F - lie);
+        float atk = e.getAttackProgress(pt);
+        float s = Mth.sin(p);
+        float c2 = Mth.cos(2.0F * p);
+
+        // ---- body
+        float by = -c2 * walk * Mth.lerp(runRaw, 0.35F, 0.9F) + LIE_DROP * lie + Mth.sin(age * 0.06F) * 0.12F;
+        float bp = 0.05F * run + LIE_PITCH * lie + 0.04F * eat + 0.04F * charge;
+        this.body.y += by;
+        this.body.xRot += bp;
+        this.body.zRot += s * 0.03F * walk * (1.0F - runRaw * 0.5F);
+        this.body.yRot += s * 0.025F * walk;
+        this.torso.xRot += Mth.sin(age * 0.06F + 1.0F) * 0.008F;
+
+        // ---- legs: lateral-sequence walk blending into a trot
+        float amp = walk * Mth.lerp(runRaw, 0.3F, 0.55F);
+        float off = Mth.lerp(runRaw, PI / 2.0F, PI);
+        animateHind(this.thighR, this.shinR, this.footR, p + PI, amp, lie, bp);
+        animateHind(this.thighL, this.shinL, this.footL, p, amp, lie, bp);
+        animateFront(this.upperArmR, this.forearmR, this.handR, p + PI + off, amp, lie, bp);
+        animateFront(this.upperArmL, this.forearmL, this.handL, p + off, amp, lie, bp);
+
+        // ---- tail
+        for (int i = 0; i < this.tails.length; i++) {
+            ModelPart t = this.tails[i];
+            t.yRot += Mth.sin(p - (i + 1) * 0.6F) * 0.06F * walk + Mth.sin(age * 0.05F - i * 0.5F) * 0.04F * (1.0F - sleep)
+                    + (i > 0 ? 0.22F * sleep : 0.0F);
+            t.xRot += Mth.cos(2.0F * p - i * 0.7F) * 0.02F * walk;
+        }
+        this.tail1.xRot += 0.32F * lie + 0.06F * run;
+        this.tail2.xRot += 0.08F * lie;
+
+        // ---- neck & head
+        float yaw = Mth.wrapDegrees(netHeadYaw) * DEG;
+        float pit = headPitch * DEG;
+        float lw = (1.0F - sleep) * (1.0F - 0.8F * eat) * (1.0F - 0.7F * charge);
+        float toss = 0.0F;
+        if (atk > 0.0F) {
+            float t = 1.0F - atk;
+            toss = Mth.sin(Mth.TWO_PI * t) * (1.2F - t);
+        }
+        this.neck.xRot += 0.55F * eat + 0.3F * charge - 0.14F * sitRaw * (1.0F - sleep) + 0.35F * toss
+                + pit * 0.4F * lw + Mth.sin(age * 0.06F) * 0.015F;
+        this.neck.yRot += yaw * 0.45F * lw + 0.25F * sleep;
+        this.head.xRot += (0.3F + 0.06F * Mth.sin(age * 0.5F)) * eat + 0.32F * charge + 0.05F * sleep + 0.45F * toss
+                + pit * 0.5F * lw + 0.03F * c2 * walk;
+        this.head.yRot += yaw * 0.45F * lw + 0.12F * sleep;
+        this.head.zRot += Mth.sin(age * 0.5F) * 0.05F * eat - 0.1F * sleep;
+        this.jaw.xRot += (0.12F + 0.12F * Mth.sin(age)) * eat + 0.05F * charge;
+
+        // ---- eyes / baby proportions
+        this.saddle.visible = e.isSaddled();
+        boolean closed = e.isBlinking() || sleep > 0.5F;
+        this.eyelidR.visible = closed;
+        this.eyelidL.visible = closed;
+        if (this.young) {
+            this.head.xScale = this.head.yScale = this.head.zScale = 1.4F;
+            for (ModelPart m : this.babyShrink) m.xScale = m.yScale = m.zScale = 0.45F;
+        }
+    }
+
+    private static void animateHind(ModelPart thigh, ModelPart shin, ModelPart foot, float ph, float amp, float lie, float bp) {
+        float sn = Mth.sin(ph), lift = Math.max(0.0F, Mth.cos(ph));
+        float n0 = Mth.lerp(lie, HIND_REST[0], HIND_LIE[0]) - sn * amp;
+        float n1 = Mth.lerp(lie, HIND_REST[1], HIND_LIE[1]) - sn * amp * 0.4F + lift * amp * 1.3F;
+        float n2 = Mth.lerp(lie, HIND_REST[2], HIND_LIE[2]) - lift * amp * 0.6F;
+        thigh.xRot += n0 - HIND_REST[0] - bp;
+        shin.xRot += (n1 - n0) - (HIND_REST[1] - HIND_REST[0]);
+        foot.xRot += (n2 - n1) - (HIND_REST[2] - HIND_REST[1]);
+    }
+
+    private static void animateFront(ModelPart upper, ModelPart fore, ModelPart hand, float ph, float amp, float lie, float bp) {
+        float sn = Mth.sin(ph), lift = Math.max(0.0F, Mth.cos(ph));
+        float n0 = Mth.lerp(lie, FRONT_REST[0], FRONT_LIE[0]) - sn * amp * 0.9F - lift * amp * 0.2F;
+        float n1 = Mth.lerp(lie, FRONT_REST[1], FRONT_LIE[1]) - sn * amp * 0.3F - lift * amp * 1.1F;
+        float n2 = Mth.lerp(lie, FRONT_REST[2], FRONT_LIE[2]) + lift * amp * 0.6F;
+        upper.xRot += n0 - FRONT_REST[0] - bp;
+        fore.xRot += (n1 - n0) - (FRONT_REST[1] - FRONT_REST[0]);
+        hand.xRot += (n2 - n1) - (FRONT_REST[2] - FRONT_REST[1]);
+    }
+}
